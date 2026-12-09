@@ -71,6 +71,10 @@ input:focus{outline:3px solid #1376db55;border-color:var(--blue)}
 [hidden]{display:none!important}
 @media(max-width:600px){.bigcode{font-size:40px;letter-spacing:6px}.top h1{font-size:17px}}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){}}
+
+#classroomSetup{padding:12px;margin:12px 0;background:#edf8ff;border:1px solid #b4daf2;border-radius:14px}
+#classroomSetup input{width:78px;padding:6px}
+.classPairRow{display:flex;align-items:center;gap:9px;margin:5px 0}
 </style></head>
 <body>
 <div class="top">
@@ -120,6 +124,12 @@ input:focus{outline:3px solid #1376db55;border-color:var(--blue)}
     <button class="btn" id="projBtn" type="button" data-t="projector"></button>
    </div>
    <div class="stages" id="stages"></div>
+
+   <section id="classroomSetup"><h2>Classroom timer</h2>
+   <p id="classroomNote"></p><label for="classMins">Minutes / 分</label><input id="classMins" type="number" min="1" max="60" step="1" value="3">
+   <button class="btn primary" id="classStart" disabled type="button">Start timer / タイマー開始</button>
+   <button class="btn" id="classStop" disabled type="button">Stop / 停止</button>
+   <p id="classClock" role="status"></p><div id="classPairs"></div></section>
    <div class="counts">
     <div class="count"><span id="nJoined">0</span><b data-t="joined"></b></div>
     <div class="count"><span id="nOnline">0</span><b data-t="online"></b></div>
@@ -149,6 +159,7 @@ input:focus{outline:3px solid #1376db55;border-color:var(--blue)}
 <div class="toast" id="toast" role="status"></div>
 
 <script type="module">
+import {makeSession,prune,removePair,resolveInvites} from "./class-pairs.mjs";
 const FB_CDN='https://www.gstatic.com/firebasejs/10.12.2/';
 const $=id=>document.getElementById(id);
 const CHAR_NAMES={pino:'Patrick',kenta:'Kenta',leo:'Leo',sora:'Sora',riku:'Riku',hana:'Hana',yuki:'Yuki',mia:'Mia',emi:'Emi',rin:'Rin'};
@@ -173,7 +184,7 @@ const T={
  joined:['joined','人 参加'], online:['online','人 オンライン'],
  noStudents:['No students yet. Show the code and ask students to tap 🏫 Join Class.','まだだれも参加していません。コードを見せて、🏫「クラスに参加」をおしてもらいましょう。'],
  closeClass:['🗑 Close class','🗑 クラスを終了'], closeView:['✖ Close','✖ とじる'],
- nextPhase:['Building, timer and pairs are added in the next phases.','まちづくり・タイマー・ペアは次のフェーズで追加されます。'],
+ nextPhase:['Share the class code with your students. Keep this teacher page open while they pair.','参加コードを知らせ、ペア活動中はこのページを開いておいてください。'],
  st_lobby:['Lobby','受付中'], st_building:['Building','まちづくり'], st_locked:['Time’s up','時間切れ'], st_pairing:['Pairs','ペア'], st_exploring:['Exploring','道案内'], st_finished:['Finished','終了'],
  seat:['Seat','番'], removeQ:['Remove this student?','この児童を退出させますか？'],
  removeText:['Seat {s} · {n} will be taken out of the class and the seat number becomes free. They cannot join again until you press “Allow back”.','{s}番 {n} さんをクラスから退出させ、出席番号をあけます。「もどす」をおすまで、もう一度参加できません。'],
@@ -225,6 +236,7 @@ async function boot(){
   // testing on your own computer only: teacher.html?emulator on localhost talks to the Firebase Emulator, never the real project
   if(EMU){authM.connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});dbM.connectDatabaseEmulator(db,'127.0.0.1',9000);document.title='[EMULATOR] '+document.title;$('who').before(Object.assign(document.createElement('b'),{textContent:'EMULATOR',style:'background:#ffb92e;padding:3px 8px;border-radius:8px'}))}
  }catch(e){show('loading');document.querySelector('#vLoading p').textContent=e.message==='config'?t('errConfig'):t('errNet');return}
+ F.onValue(r('.info/serverTimeOffset'),s=>{clockOffset=Number(s.val())||0});
  F.onAuthStateChanged(auth,async u=>{
   stopRoom();stopClasses();me=u;$('who').textContent=u&&u.email||'';
   if(!u||u.isAnonymous){if(u&&u.isAnonymous)await F.signOut(auth);show('signIn');return}
@@ -280,19 +292,21 @@ $('createForm').onsubmit=async e=>{
 
 /* ---------- one class (lobby) ---------- */
 let roomOff=null,room=null,roomId=null;
-function stopRoom(){if(roomOff){roomOff();roomOff=null}room=null;roomId=null;$('proj').classList.remove('show')}
+function stopRoom(){if(roomOff){roomOff();roomOff=null}room=null;roomId=null;classroomFault='';$('proj').classList.remove('show')}
 function openRoom(id){
  stopClasses();stopRoom();roomId=id;show('room');renderRoom();
  roomOff=F.onValue(r('rooms/'+id),s=>{
   if(!s.exists()){toast(t('roomGone'));openClasses();return}
-  room=s.val();renderRoom();
+  room=s.val();renderRoom();syncClassroom();
  },()=>{toast(t('roomGone'));openClasses()});
 }
 function renderRoom(){
  if(!room)return;
  const pub=room.public||{},members=room.members||{};
+ drawClassroom();
  $('rCode').textContent=pub.code||'';$('rName').textContent=pub.name||'';
- const st=$('stages');st.innerHTML='';STAGES.forEach(k=>st.appendChild(el('span','stage'+(k===pub.stage?' on':''),t('st_'+k))));
+ const stage=room.classroom?.timer?.endsAt>Date.now()+clockOffset?'building':room.classroom?.timer?'locked':pub.stage;
+ const st=$('stages');st.innerHTML='';STAGES.forEach(k=>st.appendChild(el('span','stage'+(k===stage?' on':''),t('st_'+k))));
  const list=Object.entries(members).map(([uid,v])=>({uid,...v})).sort((a,b)=>Number(a.seat)-Number(b.seat));
  $('nJoined').textContent=list.length;$('nOnline').textContent=list.filter(s=>s.online).length;
  const g=$('students');g.innerHTML='';
@@ -326,6 +340,80 @@ $('closeBtn').onclick=async()=>{
  }catch(e){toast(t('errGeneric')+(e.code||e.message))}
 };
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('dlg').classList.contains('show'))$('dlgNo').click();else if($('proj').classList.contains('show'))$('projClose').click()}});
+function classroomText(en,ja){return LANG==='ja'?ja:en}
+let classroomBusy=false,classroomFault='',clockOffset=0,classSyncAgain=false;
+const cRef=id=>r('rooms/'+id+'/classroom');
+function classProjection(members){
+ const o={};
+ for(const [u,m] of Object.entries(members||{}))if(typeof m.name==='string'&&typeof m.seat==='string')o[u]={name:m.name.slice(0,20),seat:m.seat};
+ return o;
+}
+const sortedKeys=o=>Object.keys(o||{}).sort();
+function sameProjection(a,b){
+ const x=sortedKeys(a),y=sortedKeys(b);
+ return x.length===y.length&&x.every((u,i)=>u===y[i]&&a[u].name===b[u].name&&a[u].seat===b[u].seat);
+}
+async function syncClassroom(){
+ if(classroomBusy){classSyncAgain=true;return;}
+ if(!roomId||!room||classroomFault)return;
+ const id=roomId,cc=room.classroom,roster=classProjection(room.members),seats=Object.fromEntries(Object.entries(roster).map(([u,m])=>[u,m.seat]));
+ const hasAccepted=Object.values(cc?.pair?.inbox||{}).some(rows=>Object.values(rows||{}).some(x=>x?.state==='accepted'&&x.epoch===cc?.pair?.status?.epoch));
+ if(cc?.enabled&&cc.pair?.status&&sameProjection(cc.roster,roster)&&!hasAccepted)return;
+ classroomBusy=true;
+ const epoch=crypto.randomUUID();
+ try{
+  await F.runTransaction(cRef(id),v=>{
+   if(roomId!==id)return;
+   const current=v||{};
+   current.enabled=true;current.roster=roster;
+   if(!current.pair?.status)current.pair=makeSession(epoch,seats);
+   else prune(current.pair,seats);
+   resolveInvites(current.pair);
+   // An accepted request can lose a race for a partner. Remove that request after checking all seats.
+   for(const [to,inbox] of Object.entries(current.pair.inbox||{}))for(const [from,request] of Object.entries(inbox||{}))if(request.state==='accepted')delete inbox[from];
+   return current;
+  },{applyLocally:false});
+ }catch(e){if(roomId===id)classroomFault=classroomText('Classroom rules are not ready on this project. The existing join code is unchanged.','クラス活動のルールがまだ設定されていません。参加コードはそのまま使えます。');}
+ finally{classroomBusy=false;drawClassroom();if(classSyncAgain){classSyncAgain=false;syncClassroom();}}
+}
+function drawClassroom(){
+ const sec=$('classroomSetup'),cc=room?.classroom,on=cc?.enabled===true;
+ if(!sec)return;
+ sec.querySelector('h2').textContent=classroomText('Classroom timer','クラスのタイマー');
+ $('classroomNote').textContent=classroomFault||classroomText('Students can pair by nickname or build on their own. The timer starts on every student screen when you press Start.','ペアでも一人でも活動できます。「開始」を押すと全員の画面でタイマーが始まります。');
+ $('classStart').disabled=!on||!!classroomFault;
+ const ends=cc?.timer?.endsAt, left=Number.isFinite(ends)?Math.ceil((ends-Date.now()-clockOffset)/1000):null;
+ $('classStop').disabled=!on||!left||left<0||!!classroomFault;
+ const state=left===null?classroomText('Waiting to start','開始待ち'):left<=0?classroomText('Time’s up','時間です！'):'⏱ '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+ if($('classClock').textContent!==state)$('classClock').textContent=state;
+ const pairs=cc?.pair?.assigned||{};
+ const lines=Object.entries(pairs).filter(([,v])=>v.role==='navigator').map(([u,v])=>[u,v.other]).filter(([a,b])=>room?.members?.[a]&&room?.members?.[b]);
+ const box=$('classPairs'),tag=JSON.stringify([lines,lines.map(([a,b])=>[room.members[a].name,room.members[b].name]),LANG]);
+ if(box.dataset.tag!==tag){
+  box.dataset.tag=tag;box.replaceChildren();
+  for(const [a,b] of lines){
+   const row=el('div','classPairRow');const names=el('b',null,room.members[a].name+' × '+room.members[b].name);
+   const cancel=el('button','btn small',classroomText('Unpair','ペアを解除'));cancel.type='button';
+   cancel.onclick=async()=>{
+    if(!(await ask(classroomText('Unpair these students?','このペアを解除しますか？'),classroomText('They can each invite someone else.','別の相手を招待できます。'),classroomText('Unpair','解除')))||!roomId)return;
+    await F.runTransaction(r('rooms/'+roomId+'/classroom/pair'),v=>{if(!v?.assigned?.[a]||v.assigned[a].other!==b)return;removePair(v,a);return v;},{applyLocally:false}).catch(e=>toast(t('errGeneric')+(e.code||e.message)));
+   };
+   row.append(names,cancel);box.append(row);
+  }
+ }
+}
+async function writeClassTimer(stop){
+ if(!roomId||!room?.classroom?.enabled||classroomFault)return;
+ const minutes=Number($('classMins').value);
+ if(!stop&&(!Number.isInteger(minutes)||minutes<1||minutes>60))return toast(classroomText('Enter 1–60 whole minutes.','１〜６０分を整数で入力してください。'));
+ const now=Math.floor(Date.now()+clockOffset);
+ try{await F.set(r('rooms/'+roomId+'/classroom/timer'),{endsAt:now+(stop?0:minutes*60000)});}
+ catch(e){toast(t('errGeneric')+(e.code||e.message));}
+}
+$('classStart').onclick=()=>writeClassTimer(false);
+$('classStop').onclick=()=>writeClassTimer(true);
+setInterval(()=>{if(view==='room'&&room)drawClassroom()},300);
+
 boot();
 </script>
 </body></html>
