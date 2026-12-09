@@ -1,0 +1,153 @@
+{
+  "$pair": {
+    "towns": {
+      "$owner": {
+        ".read": "auth != null && root.child('rooms').child($room).child('members').child(auth.uid).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('id').val() === $pair && root.child('rooms').child($room).child('members').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('id').val() === $pair && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('other').val() === auth.uid && $owner === auth.uid",
+        ".write": "auth != null && root.child('rooms').child($room).child('members').child(auth.uid).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('id').val() === $pair && root.child('rooms').child($room).child('members').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('id').val() === $pair && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('other').val() === auth.uid && $owner === auth.uid && root.child('rooms').child($room).child('classroom').child('timer').child('endsAt').isNumber() && now >= root.child('rooms').child($room).child('classroom').child('timer').child('endsAt').val() && !data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren(['shape','places'])",
+        "shape": {
+          ".validate": "newData.val() === 'town' || newData.val() === 'park' || newData.val() === 'river' || newData.val() === 'zoo'"
+        },
+        "places": {
+          "$place": {
+            ".validate": "$place.matches(/^p[a-f0-9]{16}$/) && newData.hasChildren(['slot','name'])",
+            "slot": {
+              ".validate": "newData.isString() && newData.val().matches(/^s[0-9]{1,2}_[0-3]$/)"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        },
+        "signals": {
+          "$signal": {
+            ".validate": "$signal.matches(/^[0-9_.-]+$/) && $signal.length <= 20 && newData.val() === true"
+          }
+        }
+      }
+    },
+    "tracks": {
+      "$owner": {
+        ".read": "auth != null && root.child('rooms').child($room).child('members').child(auth.uid).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('id').val() === $pair && root.child('rooms').child($room).child('members').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('id').val() === $pair && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('other').val() === auth.uid && ($owner === auth.uid || $owner === root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val())",
+        ".write": "auth != null && root.child('rooms').child($room).child('members').child(auth.uid).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('id').val() === $pair && root.child('rooms').child($room).child('members').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('id').val() === $pair && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('other').val() === auth.uid && $owner === auth.uid && newData.exists() && (data.exists() || (root.child('rooms').child($room).child('classroom').child('timer').child('endsAt').isNumber() && now >= root.child('rooms').child($room).child('classroom').child('timer').child('endsAt').val()))",
+        ".validate": "newData.hasChildren(['shape','phase'])",
+        "shape": {
+          ".validate": "(newData.val() === 'town' || newData.val() === 'park' || newData.val() === 'river' || newData.val() === 'zoo') && (!data.exists() || newData.val() === data.val())"
+        },
+        "phase": {
+          ".validate": "newData.val() === 'hunt' || (newData.val() === 'talk' && (!data.exists() || data.val() === 'talk'))"
+        },
+        "names": {
+          "$place": {
+            ".validate": "$place.matches(/^p[a-f0-9]{16}$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+          }
+        },
+        "found": {
+          "$place": {
+            ".validate": "$place.matches(/^p[a-f0-9]{16}$/) && newData.hasChildren(['slot','name'])",
+            "slot": {
+              ".validate": "newData.isString() && newData.val().matches(/^s[0-9]{1,2}_[0-3]$/)"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "full": {
+          "$place": {
+            ".validate": "$place.matches(/^p[a-f0-9]{16}$/) && newData.hasChildren(['slot','name'])",
+            "slot": {
+              ".validate": "newData.isString() && newData.val().matches(/^s[0-9]{1,2}_[0-3]$/)"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "last": {
+          ".validate": "newData.hasChildren(['key','code'])",
+          "key": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9-]{36}$/)"
+          },
+          "code": {
+            ".validate": "newData.val() === 'found' || newData.val() === 'won' || newData.val() === 'wrong' || newData.val() === 'near'"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        },
+        "signals": {
+          "$signal": {
+            ".validate": "$signal.matches(/^[0-9_.-]+$/) && $signal.length <= 20 && newData.val() === true"
+          }
+        }
+      }
+    },
+    "trips": {
+      "$owner": {
+        ".read": "auth != null && root.child('rooms').child($room).child('members').child(auth.uid).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('id').val() === $pair && root.child('rooms').child($room).child('members').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('id').val() === $pair && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('other').val() === auth.uid && ($owner === auth.uid || $owner === root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val())",
+        "node": {
+          ".write": "auth != null && root.child('rooms').child($room).child('members').child(auth.uid).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('id').val() === $pair && root.child('rooms').child($room).child('members').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('id').val() === $pair && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('other').val() === auth.uid && $owner === root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val() && root.child('rooms').child($room).child('classroom').child('adventures').child($pair).child('role').child('local').val() === $owner && root.child('rooms').child($room).child('classroom').child('adventures').child($pair).child('tracks').child($owner).child('phase').val() === 'hunt' && !root.child('rooms').child($room).child('classroom').child('adventures').child($pair).child('tracks').child($owner).child('full').exists() && newData.exists()",
+          ".validate": "newData.isString() && newData.val().length <= 20 && newData.val().matches(/^[0-9_.-]+$/)"
+        },
+        "guess": {
+          ".write": "auth != null && root.child('rooms').child($room).child('members').child(auth.uid).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('id').val() === $pair && root.child('rooms').child($room).child('members').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('id').val() === $pair && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('other').val() === auth.uid && $owner === root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val() && root.child('rooms').child($room).child('classroom').child('adventures').child($pair).child('role').child('local').val() === $owner && root.child('rooms').child($room).child('classroom').child('adventures').child($pair).child('tracks').child($owner).child('phase').val() === 'hunt' && !root.child('rooms').child($room).child('classroom').child('adventures').child($pair).child('tracks').child($owner).child('full').exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['key','slot','target','seq','node'])",
+          "key": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9-]{36}$/)"
+          },
+          "slot": {
+            ".validate": "newData.isString() && newData.val().matches(/^s[0-9]{1,2}_[0-3]$/)"
+          },
+          "target": {
+            ".validate": "newData.isString() && newData.val().matches(/^p[a-f0-9]{16}$/)"
+          },
+          "seq": {
+            ".validate": "newData.val() === data.val() || (newData.isNumber() && newData.val() === root.child('rooms').child($room).child('classroom').child('adventures').child($pair).child('role').child('seq').val())"
+          },
+          "node": {
+            ".validate": "newData.isString() && newData.val().length <= 20 && newData.val().matches(/^[0-9_.-]+$/)"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "role": {
+      ".read": "auth != null && root.child('rooms').child($room).child('members').child(auth.uid).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('id').val() === $pair && root.child('rooms').child($room).child('members').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('id').val() === $pair && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('other').val() === auth.uid",
+      ".write": "auth != null && root.child('rooms').child($room).child('members').child(auth.uid).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('id').val() === $pair && root.child('rooms').child($room).child('members').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('seat').exists() && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('id').val() === $pair && root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('other').val() === auth.uid && newData.exists() && root.child('rooms').child($room).child('classroom').child('adventures').child($pair).child('tracks').child(auth.uid).child('shape').exists() && root.child('rooms').child($room).child('classroom').child('adventures').child($pair).child('tracks').child(root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val()).child('shape').exists()",
+      ".validate": "newData.hasChildren(['local','seq']) && ((!data.exists() && newData.child('seq').val() === 1) || (data.exists() && ((newData.child('local').val() !== data.child('local').val() && newData.child('seq').val() === data.child('seq').val() + 1) || (newData.child('local').val() === data.child('local').val() && newData.child('seq').val() === data.child('seq').val()))))",
+      "local": {
+        ".validate": "newData.val() === data.val() || (newData.val() === auth.uid || newData.val() === root.child('rooms').child($room).child('classroom').child('pair').child('assigned').child(auth.uid).child('other').val())"
+      },
+      "seq": {
+        ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() % 1 === 0"
+      },
+      "$other": {
+        ".validate": false
+      }
+    },
+    "$other": {
+      ".validate": false
+    }
+  }
+}
