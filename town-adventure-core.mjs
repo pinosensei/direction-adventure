@@ -6,21 +6,31 @@ export const GOAL=4;
 export const MAP_IDS=['town','river','zoo','park'];
 export const SLOT=/^s\d{1,2}_\d$/;
 export const EMPTY_TRIP={};
+const faces=['up','right','down','left'];
+
+// Keep positions in the existing short RTDB node string. Old exact junction
+// IDs still decode, so rejoining and role switches keep previous positions.
+export function encodeTrip(p,direction,moving=false){
+ return key(p.x,p.y)+'_'+Math.max(0,faces.indexOf(direction))+(moving?'1':'0');
+}
+export function onRoad(board,p){
+ if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.y<0||p.x>100||p.y>100)return false;
+ const between=(n,a,b)=>n>=Math.min(a,b)-.011&&n<=Math.max(a,b)+.011;
+ return board.edges.some(([a,b])=>close(a.x,b.x)?
+   close(p.x,a.x)&&between(p.y,a.y,b.y):
+   close(p.y,a.y)&&between(p.x,a.x,b.x));
+}
+export function decodeTrip(board,id){
+ if(typeof id!=='string'||!/^\d{1,3}(?:\.\d{1,2})?_\d{1,3}(?:\.\d{1,2})?(?:_[0-3][01])?$/.test(id))return null;
+ const [x,y,pose]=id.split('_'),p={x:Number(x),y:Number(y)};
+ if(!onRoad(board,p))return null;
+ return {...p,direction:faces[Number(pose?.[0])]||'up',moving:pose?.[1]==='1',legacy:!pose};
+}
 
 export function walkerPoint(walk,now){
  const fraction=walk.duration?clamp((now-walk.started)/walk.duration,0,1):1;
  return {x:walk.from.x+(walk.to.x-walk.from.x)*fraction,y:walk.from.y+(walk.to.y-walk.from.y)*fraction};
 }
-export function walkerStep(previous,scene,node,now){
- if(!previous||previous.scene!==scene)return {scene,node:node.id,from:node,to:node,direction:'up',started:now,duration:0};
- if(previous.node===node.id)return previous;
- const dx=node.x-previous.to.x,dy=node.y-previous.to.y;
- const direction=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');
- const from=walkerPoint(previous,now);
- return {scene,node:node.id,from,to:node,direction,started:now,
-   duration:clamp(220+55*Math.hypot(node.x-from.x,node.y-from.y),320,920)};
-}
-
 // RTDB keys cannot contain periods. Keep whole-number keys unchanged and
 // encode the decimal separator on the illustrated map's fractional roads.
 export function encodeSignal(id){
@@ -79,11 +89,16 @@ export function layout(map){
   const d=good[0]?.d;
   if(d!==undefined)access[id]=good.filter(o=>o.d<=d+2.1).map(o=>o.node);
  }
- return {slots,nodes,start,access,reachable};
+ const edges=[];
+ for(const id of reachable){
+  const n=nodes[id];
+  for(const d of ['right','down'])if(n.ways[d]&&reachable.has(n.ways[d]))edges.push([n,nodes[n.ways[d]]]);
+ }
+ return {slots,nodes,start,access,reachable,edges};
 }
 export function beside(board,id,node){
- const n=board.nodes[node];
- if(!n||!board.reachable.has(node))return false;
+ const n=decodeTrip(board,node);
+ if(!n)return false;
  return (board.access[id]||[]).some(at=>{
   const a=board.nodes[at];
   return (close(n.x,a.x)&&Math.abs(n.y-a.y)<=2)||(close(n.y,a.y)&&Math.abs(n.x-a.x)<=1.5);

@@ -1,7 +1,7 @@
 // Local Auth + Database emulator integration test; never accepts a real endpoint.
 import assert from 'node:assert/strict';
 import {makeSession,prune,resolveInvites} from '../class-pairs.mjs';
-import {reduceGuess,roleChoice,layout} from '../town-adventure-core.mjs';
+import {reduceGuess,roleChoice,layout,encodeTrip} from '../town-adventure-core.mjs';
 const dbPort=9000,authPort=9099;
 const ns='demo-direction-adventure-default-rtdb',room='fake-room-'+Date.now(),code='58374';
 const sign=async (teacher=false)=>{
@@ -87,9 +87,10 @@ await op('PUT',adventure+'/tracks/'+a+'/full',B,towns[a].places,401);
 async function find(localActor,tourist,home,target,adjacent=true){
  const {slot}=towns[home].places[target], node=adjacent?board.access[slot][0]:board.start;
  const role=await op('GET',adventure+'/role',tourist);
- await op('PUT',adventure+'/trips/'+home+'/node',tourist,node);
- const guess={key:crypto.randomUUID(),target,slot,node,seq:role.seq};
- await op('PUT',adventure+'/trips/'+home+'/guess',tourist,guess);
+ const pos=encodeTrip(board.nodes[node],'up',false);
+ assert.ok(pos.length<=20);
+ const guess={key:crypto.randomUUID(),target,slot,node:pos,seq:role.seq};
+ await op('PATCH',adventure+'/trips/'+home,tourist,{node:pos,guess});
  const track=await op('GET',adventure+'/tracks/'+home,localActor);
  const g=(await op('GET',adventure+'/trips/'+home,localActor)).guess;
  const result=reduceGuess(towns[home],board,track,g,role);

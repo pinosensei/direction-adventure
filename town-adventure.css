@@ -42,3 +42,221 @@ body:has(#townPlay[open]){overflow:hidden}
 .town-word.done{background:#d6f1d8}
 .town-word svg{width:20px;height:20px}
 @media(max-width:640px){.town-layout{grid-template-columns:minmax(0,1fr)}.town-word{font-size:.85rem}.town-pad .btn{min-height:34px!important}}
+
+/* Navigation uses the whole viewport. Leave the smaller setup/talk dialog alone. */
+#townPlay.town-nav {
+  --nav-side:clamp(112px,16vw,242px);
+  --nav-gap:clamp(6px,1vw,14px);
+  --nav-pad:min(var(--nav-side),clamp(108px,14vw,202px));
+  inset:0;
+  margin:0;
+  width:100%;
+  height:100vh;
+  height:100dvh;
+  max-width:none;
+  max-height:none;
+  border:0;
+  border-radius:0;
+  background:#7fcaf4;
+  color:#15415a;
+  box-shadow:none;
+}
+#townPlay.town-nav .town-head {
+  background:#7fcaf4;
+  color:#15477a;
+  padding:clamp(6px,1.1vw,13px) clamp(10px,1.8vw,25px);
+  gap:6px 10px;
+}
+#townPlay.town-nav .town-heading {min-width:min(120px,34vw); overflow-wrap:anywhere}
+#townPlay.town-nav .town-head h2 {color:#104373}
+#townPlay.town-nav #townPartner {color:#1e5274}
+#townPlay.town-nav .town-nav-status {color:#174673; font-weight:750}
+#townPlay.town-nav #townInner {
+  position:relative;
+  display:grid;
+  grid-template-rows:minmax(0,1fr);
+  min-height:0;
+  margin:0 clamp(6px,1vw,16px) clamp(6px,1vw,14px);
+  padding:0;
+  border:clamp(3px,.32vw,6px) solid #1870ac;
+  border-radius:clamp(12px,1.5vw,26px);
+  overflow:hidden;
+  background:repeating-linear-gradient(45deg,#8bcc57 0 24px,#82c34e 24px 48px);
+}
+#townPlay.town-nav #townNotice:empty {display:none}
+#townPlay.town-nav #townNotice:not(:empty) {
+  position:absolute;
+  z-index:8;
+  top:6px;
+  left:50%;
+  width:max-content;
+  max-width:calc(100% - 18px);
+  transform:translateX(-50%);
+  margin:0;
+  text-align:center;
+  pointer-events:none;
+}
+#townPlay.town-nav #townBody {display:grid; min-width:0; min-height:0}
+#townPlay.town-nav .town-layout {
+  container-type:size;
+  display:grid;
+  grid-template-columns:var(--nav-side) minmax(0,1fr) var(--nav-side);
+  grid-template-rows:minmax(0,1fr);
+  align-items:stretch;
+  min-width:0;
+  min-height:0;
+  padding:var(--nav-gap);
+  gap:var(--nav-gap);
+}
+#townPlay.town-nav .town-board {display:contents}
+#townPlay.town-nav .town-nav-heading {
+  position:absolute;
+  width:1px;
+  height:1px;
+  padding:0;
+  margin:-1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+}
+#townPlay.town-nav .town-map {
+  grid-area:1 / 2;
+  place-self:center;
+  width:min(100%,calc(100cqh * 10 / 7));
+  min-width:0;
+  max-height:100%;
+  aspect-ratio:10 / 7;
+  border:0;
+  border-radius:10px;
+  box-shadow:0 0 0 2px #ffffffbf,0 4px 14px #153e5233;
+}
+#townPlay.town-nav .town-rail {
+  grid-area:1 / 1;
+  align-self:start;
+  width:100%;
+  min-height:0;
+  max-height:100%;
+  overflow:auto;
+  overscroll-behavior:contain;
+  background:#f2faffed;
+  padding:clamp(5px,.9vw,12px);
+  border:2px solid #2192d295;
+  border-radius:14px;
+  box-shadow:0 3px 12px #174f6830;
+}
+#townPlay.town-nav .town-dest-title {
+  margin:0 0 4px;
+  font-size:clamp(.77rem,1.2vw,1rem);
+  color:#124b77;
+  overflow-wrap:anywhere;
+}
+#townPlay.town-nav .town-words {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:4px;
+  margin:4px 0 0;
+}
+#townPlay.town-nav .town-word {
+  justify-content:start;
+  min-width:0;
+  padding:4px 6px;
+  color:#174466;
+  font-size:clamp(.76rem,1.05vw,.98rem);
+  text-align:start;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+#townPlay.town-nav .town-word .ad-icon {flex:none}
+#townPlay.town-nav .town-word.choose {background:#fff1b8; border-color:#d1a92d}
+#townPlay.town-nav .town-word.done {background:#d6f1d8; border-color:#88b78b; color:#245736}
+#townPlay.town-nav .town-list-collapse {
+  min-height:30px;
+  padding:3px 7px;
+  color:#174c74;
+  font-size:.76rem;
+}
+#townPlay.town-nav.town-list-collapsed .town-words {display:none}
+#townPlay.town-nav .town-pad {
+  grid-area:1 / 3;
+  place-self:end;
+  display:grid;
+  grid-template:repeat(3,minmax(0,1fr)) / repeat(3,minmax(0,1fr));
+  gap:clamp(3px,.35vw,7px);
+  width:var(--nav-pad);
+  height:auto;
+  max-width:100%;
+  aspect-ratio:1;
+  margin:0;
+  padding:0;
+  align-items:stretch;
+  border-radius:50%;
+  background:radial-gradient(circle,#ffffff38 0 11%,#ffffff24 12% 44%,#ffffff18 45% 69%,transparent 70%);
+  pointer-events:none;
+}
+#townPlay.town-nav .town-pad .btn {
+  --arrow-bg:#2189cb;
+  min-height:0!important;
+  min-width:0;
+  width:100%;
+  height:100%;
+  padding:0;
+  place-content:center;
+  display:grid;
+  color:white;
+  border:2px solid #ffffffe0;
+  border-radius:clamp(9px,1.35vw,22px);
+  background:color-mix(in srgb,var(--arrow-bg) 67%,transparent);
+  box-shadow:0 3px 9px #0d374958;
+  text-shadow:0 1px 2px #12425c;
+  font-size:clamp(1.15rem,2.5vw,2.15rem);
+  line-height:1;
+  pointer-events:auto;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-touch-callout:none;
+}
+#townPlay.town-nav .town-pad [data-direction=up] {grid-area:1 / 2; --arrow-bg:#29a742}
+#townPlay.town-nav .town-pad [data-direction=left] {grid-area:2 / 1; --arrow-bg:#1a80c4}
+#townPlay.town-nav .town-pad [data-direction=right] {grid-area:2 / 3; --arrow-bg:#c77e0e}
+#townPlay.town-nav .town-pad [data-direction=down] {grid-area:3 / 2; --arrow-bg:#c44b45}
+#townPlay.town-nav .town-pad .btn:active,
+#townPlay.town-nav .town-pad .btn.pressed {background:var(--arrow-bg); transform:scale(.93)}
+#townPlay.town-nav .town-pad .btn:disabled {opacity:.45; cursor:default}
+#townPlay.town-nav .town-pad .btn:focus-visible,
+#townPlay.town-nav .town-word:focus-visible,
+#townPlay.town-nav .town-list-collapse:focus-visible {outline:3px solid #113853; outline-offset:2px}
+
+@media (max-width:920px) and (orientation:portrait), (max-width:420px) {
+  #townPlay.town-nav {--nav-pad:clamp(100px,25vw,130px); --nav-gap:6px}
+  #townPlay.town-nav .town-layout {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr);
+  }
+  #townPlay.town-nav .town-layout:has(.town-pad) {grid-template-rows:auto minmax(0,1fr) var(--nav-pad)}
+  #townPlay.town-nav .town-rail {
+    grid-area:1 / 1;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    gap:2px 5px;
+  }
+  #townPlay.town-nav .town-dest-title {margin:0}
+  #townPlay.town-nav .town-words {
+    grid-column:1 / -1;
+    display:flex;
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    overscroll-behavior-x:contain;
+    padding:2px 1px 3px;
+  }
+  #townPlay.town-nav .town-word {flex:none; white-space:nowrap}
+  #townPlay.town-nav .town-map {
+    grid-area:2 / 1;
+    width:auto;
+    height:min(100%,calc(100cqw * 7 / 10));
+    max-width:100%;
+  }
+  #townPlay.town-nav .town-pad {grid-area:3 / 1; place-self:end}
+  #townPlay.town-nav .town-pad .btn {font-size:1.35rem}
+}

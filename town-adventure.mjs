@@ -1,11 +1,12 @@
-import {GOAL,MAP_IDS,layout,choices,foundCount,confirmable,reduceGuess,roleChoice,encodeSignal,decodeSignal,walkerPoint,walkerStep} from './town-adventure-core.mjs?v=3';
+import {GOAL,MAP_IDS,layout,choices,foundCount,confirmable,reduceGuess,roleChoice,encodeSignal,decodeSignal,encodeTrip,decodeTrip,walkerPoint} from './town-adventure-core.mjs?v=4';
 const $=id=>document.getElementById(id);
 const E=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
 const coords=(el,z)=>{el.style.left=z.x+'%';el.style.top=z.y+'%';};
 const namesOnly=v=>Object.entries(v||{}).filter(([,x])=>x&&typeof x.slot==='string'&&typeof x.name==='string');
 export function createTownAdventure(api){
  const dlg=$('townPlay'),opener=$('townOpen'), status=$('townNotice');
- let ctx=null,un=[],mine=null,t={},peerT={},trip={},peerTrip={},role=null,enabled=false,auto=false,pending=false,handling=false,selected=null,msg='',closed=false,paintKey='',poseWait=false,walk=null;
+ let ctx=null,un=[],mine=null,t={},peerT={},trip={},peerTrip={},role=null,enabled=false,auto=false,pending=false,handling=false,selected=null,msg='',closed=false,paintKey='';
+ let nav=null,marker=null,awaiting=null,listCollapsed=false;
  const L=(en,ja)=>api.lang()==='ja'?ja:en;
  const views=Object.fromEntries(MAP_IDS.map(id=>[id,layout(api.map(id))]));
  const here=()=>api.state();
@@ -14,8 +15,9 @@ export function createTownAdventure(api){
  const side=()=>role?.local===ctx?.uid;
  const current=()=>side()?t:peerT;
  function disable(){
-  un.forEach(fn=>fn());un=[];ctx=null;mine=null;t={};peerT={};trip={};peerTrip={};role=null;enabled=false;auto=false;closed=false;msg='';selected=null;pending=false;handling=false;poseWait=false;paintKey='';
-  walk=null;opener.hidden=true;if(dlg.open)dlg.close();
+  clearNavigation();listCollapsed=false;
+  un.forEach(fn=>fn());un=[];ctx=null;mine=null;t={};peerT={};trip={};peerTrip={};role=null;enabled=false;auto=false;closed=false;msg='';selected=null;pending=false;handling=false;paintKey='';
+  dlg.classList.remove('town-nav','town-list-collapsed');opener.hidden=true;if(dlg.open)dlg.close();
  }
  function watch(path,fn){const c=ctx;un.push(api.listen(db(path),v=>{if(c===ctx){fn(v);refresh();}},()=>{}));}
  function update(){
@@ -24,7 +26,7 @@ export function createTownAdventure(api){
   if(!ctx||ctx.pair!==s.assignment.id||ctx.room!==s.room){
    disable();ctx={uid:s.uid,peer:s.assignment.other,room:s.room,pair:s.assignment.id,path:'rooms/'+s.room+'/classroom/adventures/'+s.assignment.id};
    const c=ctx;
-   watch('role',v=>{enabled=true;if(role?.seq!==v?.seq){selected=null;msg='';}role=v;});
+   watch('role',v=>{enabled=true;if(role?.seq!==v?.seq){clearNavigation();selected=null;msg='';}role=v;});
    watch('towns/'+c.uid,v=>mine=v);
    watch('tracks/'+c.uid,v=>t=v||{});watch('tracks/'+c.peer,v=>peerT=v||{});
    watch('trips/'+c.uid,v=>trip=v||{});watch('trips/'+c.peer,v=>peerTrip=v||{});
@@ -37,16 +39,17 @@ export function createTownAdventure(api){
   opener.textContent=L('🧭 Pair adventure','🧭 ペアで宝さがし');
   if(enabled&&finished()&&!auto){auto=true;if(!closed)open();}
   if(enabled&&role?.local===ctx.uid&&mine&&t.phase==='hunt'&&trip.guess?.seq===role.seq)judge(trip.guess);
-  if(dlg.open)render();
+  if(awaiting&&peerT.last?.key===awaiting.key)clearGuess();
+  if(dlg.open){syncNavigation();render();}
  }
  function open(){
   if(!enabled||!finished())return;
   closed=false;
   if(!dlg.open&&!api.lobbyOpen()){api.stopWalk();dlg.showModal();}
   if(!dlg.open){auto=false;return;}
-  paintKey='';render();
+  paintKey='';syncNavigation();render();
  }
- function close(){closed=true;walk=null;if(dlg.open)dlg.close();opener.focus({preventScroll:true});}
+ function close(){stopTravel();closed=true;clearNavigation();if(dlg.open)dlg.close();opener.focus({preventScroll:true});}
  opener.onclick=open;
  $('townClose').onclick=close;
  dlg.addEventListener('cancel',e=>{e.preventDefault();close();});
@@ -77,6 +80,7 @@ export function createTownAdventure(api){
  }
  function choose(who){
   if(!t.shape||!peerT.shape)return;
+  stopTravel();
   const seq=role?.seq||0;
   action(()=>api.tx(db('role'),v=>roleChoice(v,who,seq)));
  }
@@ -91,22 +95,116 @@ export function createTownAdventure(api){
  function begin(){
   action(()=>api.tx(db('tracks/'+ctx.uid),v=>{if(!v||v.phase!=='talk'||choices(v).length<GOAL)return;return {...v,phase:'hunt',...(mine.signals?{signals:mine.signals}:{})};}));
  }
- function move(dir){
-  if(!dlg.open||!ctx||side()||peerT.phase!=='hunt'||peerT.full||poseWait||!role)return;
-  const board=views[peerT.shape];
-  if(!board)return;
-  const now=peerTrip.node&&board.reachable.has(peerTrip.node)?peerTrip.node:board.start;
-  const next=board.nodes[now]?.ways[dir];if(!next)return;
-  const c=ctx;poseWait=true;
-  api.set(db('trips/'+c.peer+'/node'),next).catch(e=>{if(ctx===c)fail(e);}).finally(()=>{if(ctx===c){poseWait=false;render();}});
+ function clearGuess(){
+  if(awaiting)clearTimeout(awaiting.timer);
+  awaiting=null;
+ }
+ function clearNavigation(){
+  if(nav?.raf)cancelAnimationFrame(nav.raf);
+  if(nav?.remoteRaf)cancelAnimationFrame(nav.remoteRaf);
+  nav=null;marker=null;clearGuess();
+ }
+ const canTravel=()=>!!(nav&&ctx&&dlg.open&&role&&!side()&&peerT.phase==='hunt'&&!peerT.full&&!pending&&!awaiting);
+ const navScene=()=>role.seq+':'+role.local+':'+current().shape;
+ function syncNavigation(){
+  const track=current(),board=views[track.shape];
+  if(!role||!board||track.phase!=='hunt'){if(nav)clearNavigation();return;}
+  const spectator=side(),wire=(spectator?trip:peerTrip).node||board.start;
+  const scene=navScene(),point=decodeTrip(board,wire)||decodeTrip(board,board.start)||board.nodes[board.start];
+  if(!nav||nav.scene!==scene){
+   clearNavigation();
+   nav={scene,wire,point,face:point.direction||'up',pose:point.direction||'up',held:null,last:0,raf:0,remoteRaf:0,tween:null,sent:null,pushedAt:0};
+  }else if(spectator&&wire!==nav.wire){
+   const n=nav,now=performance.now(),from=n.tween?walkerPoint(n.tween,now):n.point;
+   n.wire=wire;n.point=point;n.pose=point.direction||'up';
+   if(n.remoteRaf)cancelAnimationFrame(n.remoteRaf);
+   n.remoteRaf=0;n.tween=null;
+   // Follow only positions actually received. Never predict past release or
+   // ease after a stop update. Snap instead of cutting across a corner.
+   const aligned=Math.abs(point.x-from.x)<.011||Math.abs(point.y-from.y)<.011;
+   if(point.moving&&aligned&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){
+    n.tween={from,to:point,started:now,duration:125};
+    n.remoteRaf=requestAnimationFrame(function follow(at){
+     if(nav!==n||!n.tween)return;
+     if(at>=n.tween.started+n.tween.duration){n.tween=null;n.remoteRaf=0;paintTourist();return;}
+     paintTourist(at);n.remoteRaf=requestAnimationFrame(follow);
+    });
+   }
+   paintTourist();
+  }
+  if(!spectator&&track.full&&nav.held)stopTravel(false);
+ }
+ function sendPosition(moving,force=false){
+  const n=nav,c=ctx,at=performance.now();
+  if(!n||!c||side()||peerT.full||!role||n.scene!==navScene()||(!force&&at-n.pushedAt<140))return;
+  const value=encodeTrip(n.point,n.pose,moving);
+  if(n.sent===value)return;
+  n.sent=value;n.pushedAt=at;
+  api.set(db('trips/'+c.peer+'/node'),value).catch(e=>{
+   if(ctx===c&&nav===n&&n.sent===value){n.sent=null;stopTravel(false);fail(e);render();}
+  });
+ }
+ function syncArrows(){
+  for(const el of dlg.querySelectorAll('.town-pad [data-direction]'))
+   el.classList.toggle('pressed',nav?.held?.direction===el.dataset.direction);
+ }
+ function stopTravel(publish=true,source){
+  const n=nav;
+  if(!n?.held||(source!==undefined&&source!==n.held.source))return;
+  if(n.raf)cancelAnimationFrame(n.raf);
+  n.raf=0;n.last=0;n.held=null;n.pose=n.face;
+  paintTourist();syncArrows();
+  if(publish)sendPosition(false,true);
+ }
+ function startTravel(direction,source){
+  if(!canTravel()||nav.held?.source===source)return;
+  if(nav.held)stopTravel();
+  if(msg){msg='';status.textContent='';}
+  const n=nav;
+  if(n.face!==direction){
+   // Like solo mode, a new direction turns first; hold that arrow to walk.
+   n.face=direction;n.pose=direction;paintTourist();sendPosition(false,true);return;
+  }
+  n.held={direction,source};n.last=0;syncArrows();paintTourist();
+  n.raf=requestAnimationFrame(function advance(at){
+   if(nav!==n||!n.held||!canTravel()){if(nav===n)stopTravel();return;}
+   if(n.last){
+    const p=api.roadStep(peerT.shape,n.point,direction,Math.min((at-n.last)/1000,.06));
+    n.point={x:p.x,y:p.y};n.pose=p.pose;
+    if(p.blocked){
+     stopTravel();
+     msg=p.blocked==='end'?L('End of the road.','道はここまで！'):L('No road this way. Walk to a corner first.','こっちに道はないよ。まずかどまで歩こう！');
+     status.textContent=msg;return;
+    }
+    paintTourist(at);sendPosition(true);
+   }
+   n.last=at;
+   n.raf=requestAnimationFrame(advance);
+  });
+ }
+ function wireArrow(el,direction){
+  el.addEventListener('pointerdown',e=>{
+   if(e.button!==0||!e.isPrimary)return;
+   e.preventDefault();el.setPointerCapture?.(e.pointerId);startTravel(direction,e.pointerId);
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,e=>stopTravel(true,e.pointerId));
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+  el.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat)startTravel(direction,'button:'+e.key);}});
+  el.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();stopTravel(true,'button:'+e.key);}});
  }
  function guess(slot){
-  if(!ctx||side()||peerT.phase!=='hunt'||peerT.full||poseWait||!role)return;
+  if(!canTravel())return;
   if(!selected){msg=L('Choose a place to ask about first.','先に探す場所をえらんでね。');render();return;}
   const board=views[peerT.shape];
   if(!board?.slots[slot])return;
-  const seq=role.seq,target=selected,node=peerTrip.node||board.start;
-  action(()=>api.set(db('trips/'+ctx.peer+'/guess'),{key:crypto.randomUUID(),target,slot,node,seq}));
+  stopTravel(false);
+  const seq=role.seq,target=selected,node=encodeTrip(nav.point,nav.pose),key=crypto.randomUUID();
+  awaiting={key,timer:setTimeout(()=>{if(awaiting?.key===key){clearGuess();msg=L('No reply yet. Tap the place to try again.','まだ返事がないよ。もう一度場所をタップしてね。');render();}},3200)};
+  nav.sent=node;
+  action(async()=>{
+   try{await api.multi(db('trips/'+ctx.peer),{node,guess:{key,target,slot,node,seq}});}
+   catch(e){clearGuess();if(nav)nav.sent=null;throw e;}
+  });
  }
  function judge(g){
   if(handling||t.last?.key===g.key||t.full)return;
@@ -118,29 +216,36 @@ export function createTownAdventure(api){
   }).catch(e=>{if(ctx===c)fail(e);}).finally(()=>{if(ctx===c){handling=false;render();}});
  }
  const phrase=n=>/^([aeiou])/i.test(n)?'an':'a';
- function drawWalker(map,board,trip,shape){
-  const now=performance.now(),scene=role.seq+':'+shape;
-  walk=walkerStep(walk,scene,board.nodes[trip.node]||board.nodes[board.start],now);
-  const dir=walk.direction;
-  const avatar=E('span','','character town-walker '+(dir==='left'||dir==='right'?'h':'v'));
-  avatar.setAttribute('role','img');avatar.setAttribute('aria-label',L('Tourist','観光客'));
-  avatar.append(api.walker(dir));coords(avatar,walk.to);map.append(avatar);
-  const remaining=walk.started+walk.duration-now;
-  if(remaining>0&&avatar.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){
-   const from=walkerPoint(walk,now);
-   const frames=[from,walk.to].map(p=>({left:p.x+'%',top:p.y+'%'}));
-   avatar.classList.add('walking');
-   avatar.animate(frames,{duration:remaining,easing:'linear'}).onfinish=()=>avatar.classList.remove('walking');
-  }
+ function paintTourist(at=performance.now()){
+  if(!marker||!nav)return;
+  const dir=nav.pose,h=dir==='left'||dir==='right';
+  if(marker.dataset.facing!==dir){marker.dataset.facing=dir;marker.replaceChildren(api.walker(dir));}
+  marker.classList.toggle('h',h);marker.classList.toggle('v',!h);
+  marker.classList.toggle('walking',!!(nav.held||nav.tween));
+  coords(marker,nav.tween?walkerPoint(nav.tween,at):nav.point);
+ }
+ function drawWalker(map){
+  marker=E('span','','character town-walker');
+  marker.setAttribute('role','img');marker.setAttribute('aria-label',L('Tourist','観光客'));
+  map.append(marker);paintTourist();
  }
  function render(){
   if(!ctx||!dlg.open)return;
   const c=ctx,local=side(),track=current(),partner=api.name(c.peer);
-  const sig=JSON.stringify([api.lang(),role,mine,t,peerT,trip.node,peerTrip.node,peerTrip.guess,selected,msg,pending,finished(),partner]);
+  const navigating=!!role&&track.phase==='hunt';
+  const sig=JSON.stringify([api.lang(),role,mine,t,peerT,peerTrip.guess?.key,selected,msg,pending,finished(),partner,listCollapsed]);
   if(sig===paintKey)return;paintKey=sig;
+  // Position-only snapshots never rebuild the pad or break pointer capture.
+  if(nav?.held)stopTravel();
+  marker=null;
+  dlg.classList.toggle('town-nav',navigating);
+  dlg.classList.toggle('town-list-collapsed',navigating&&listCollapsed);
   const focus=dlg.contains(document.activeElement)?document.activeElement?.dataset.townFocus:null;
   const top=$('townActions'),shell=$('townBody');top.replaceChildren();shell.replaceChildren();
-  status.textContent=msg;
+  const last=peerT.last?.key===peerTrip.guess?.key&&peerT.last?.code;
+  const feedback=last?{near:L('Move closer and try again.','もっと近くからためしてね。'),wrong:L('Not there. Ask your partner again!','そこではありません。もう一度ペアに聞いてね。'),found:L('You found it!','見つけたよ！')}[last]:'';
+  const won=!!track.full;
+  status.textContent=msg||(navigating&&won?L('🎉 Four places found!','🎉 ４つ見つけたよ！'):navigating&&!local?feedback||'':'');
   $('townTitle').textContent=role?L(local?'Local':'Tourist',local?'町の人':'観光客'):L('Pair adventure','ペアで宝さがし');
   $('townPartner').textContent=L('Partner: '+partner,'ペア：'+partner);
   $('townClose').textContent=L('Back to map','地図にもどる');
@@ -157,14 +262,19 @@ export function createTownAdventure(api){
    shell.append(card);return;
   }
   if(!track?.shape||!views[track.shape])return;
-  const b=views[track.shape],traveler=local?trip:peerTrip;
+  const b=views[track.shape];
   const visible=local?mine?.places:(track.full||track.found);
   const talk=track.phase==='talk',win=!!track.full;
   const choicesLeft=choices(track).filter(([id])=>!track.found?.[id]);
   if(!choicesLeft.some(x=>x[0]===selected))selected=choicesLeft[0]?.[0]??null;
   const canvas=E('section','','town-card town-board'),rail=E('aside','','town-card town-rail');
   const title=talk?L('What do you have in your town?','町には何がありますか？'):win?L('Town unlocked!','町の全体が見えたよ！'):L('Find four places','４つの場所を見つけよう');
-  canvas.append(E('h3',title));
+  canvas.append(E('h3',title,navigating?'town-nav-heading':''));
+  if(navigating){
+   const target=track.names?.[selected];
+   const hint=win?L('Town unlocked!','町の全体が見えたよ！'):local?L('Give directions out loud.','英語で道を教えよう。'):target?L('Where is the '+target.toLowerCase()+'?','すぐとなりの道まで進んでからタップ。'):L('Choose a destination.','行き先をえらんでね。');
+   $('townPartner').append(' · ',E('span',hint,'town-nav-status'));
+  }
   const map=E('div','','town-map ad-'+track.shape);
   map.setAttribute('aria-label',L('Adventure map','宝さがしの地図'));
   const art=api.backdrop(track.shape);if(art)map.append(art);
@@ -189,31 +299,36 @@ export function createTownAdventure(api){
      const marker=E('span','','road-signal');coords(marker,{x:x+1.05,y:y-1.2});marker.setAttribute('aria-label',L('Traffic light','信号'));
      const lamp=E('span','','signal-shape');for(let i=0;i<3;i++)lamp.append(E('i'));marker.append(lamp);map.append(marker);
    }
-   if(!talk)drawWalker(map,b,traveler,track.shape);
+   if(navigating)drawWalker(map);
    canvas.append(map);
   }else canvas.append(E('p',L('Your partner will tell you the places they have. Their locations stay hidden.','ペアが町の場所を紹介します。場所の位置はまだ見えません。'),'town-hint'));
   if(local&&talk){
    const next=Object.values(mine?.places||{}).find(x=>!Object.values(track.names||{}).includes(x.name))?.name||'library';
    rail.append(E('div','I have '+phrase(next.toLowerCase())+' '+next.toLowerCase()+'.','town-speech'),
     E('p',L('Say it, then tap that building to share its name and picture. Share at least four places.','言ってから、建物をタップして紹介しよう。４つ以上紹介するよ。')));
-  }else if(!talk&&!win){
-   const target=track.names?.[selected]||'library';
-   rail.append(E('div',local?'Go straight. Turn right. It’s on your right.':'Where is the '+target.toLowerCase()+'?','town-speech'));
-   if(local)rail.append(E('p',L('Watch your partner move and give directions out loud.','相手の動きを見て、英語で道を教えよう。')));
-   else{
-    const pad=E('div','','town-pad');const n=b.nodes[traveler.node]||b.nodes[b.start];
-    for(const [d,text] of [['up','↑'],['left','←'],['down','↓'],['right','→']]){const a=btn(text,()=>move(d),{key:d,off:!n.ways[d]});a.setAttribute('aria-label',{up:L('Up','上'),left:L('Left','左'),down:L('Down','下'),right:L('Right','右')}[d]);a.dataset.direction=d;pad.append(a);}
-    canvas.append(pad,E('p',L('Walk directly beside the spot, then tap it.','すぐとなりの道まで進んでからタップ。'),'town-hint'));
-    if(peerT.last?.key===peerTrip.guess?.key&&peerT.last?.code)rail.append(E('p',({near:L('Move closer and try again.','もっと近くからためしてね。'),wrong:L('Not there. Ask your partner again!','そこではありません。もう一度ペアに聞いてね。'),found:L('You found it!','見つけたよ！')})[peerT.last.code]||'','town-hint'));
+  }else if(navigating&&!win&&!local){
+   const pad=E('div','','town-pad');
+   pad.setAttribute('aria-label',L('Press to turn. Hold the same arrow to walk. Release to stop.','矢印を押して向きを変え、同じ矢印を長押しして歩きます。離すと止まります。'));
+   for(const [d,text] of [['up','↑'],['left','←'],['down','↓'],['right','→']]){
+    const a=btn(text,null,{key:d});
+    a.setAttribute('aria-label',{up:L('Up','上'),left:L('Left','左'),down:L('Down','下'),right:L('Right','右')}[d]);
+    a.dataset.direction=d;wireArrow(a,d);pad.append(a);
    }
+   canvas.append(pad);
   }
-  if(win)rail.append(E('div',L('🎉 Four places found!','🎉 ４つ見つけたよ！'),'town-win'));
-  rail.append(E('h4',talk?L('Places shared: '+choices(track).length,'紹介：'+choices(track).length):L('Found '+Math.min(GOAL,foundCount(track))+' / '+GOAL,'発見 '+Math.min(GOAL,foundCount(track))+' / '+GOAL)));
+  const count=Math.min(GOAL,foundCount(track));
+  rail.append(E('h4',talk?L('Places shared: '+choices(track).length,'紹介：'+choices(track).length):L('Places · '+count+' / '+GOAL,'行き先 · '+count+' / '+GOAL),navigating?'town-dest-title':''));
+  if(navigating){
+   const toggle=btn(listCollapsed?L('Show places','行き先を表示'):L('Hide places','行き先を隠す'),()=>{listCollapsed=!listCollapsed;render();},{key:'places-toggle',kind:'town-list-collapse'});
+   toggle.setAttribute('aria-expanded',String(!listCollapsed));toggle.setAttribute('aria-controls','townDestinations');rail.append(toggle);
+  }
   const words=E('div','','town-words');
+  words.id='townDestinations';
   for(const [id,name] of choices(track)){
    const found=!!track.found?.[id], can=!local&&!talk&&!win&&!found;
-   const tag=can?btn('',()=>{selected=id;render();},{key:'word-'+id}):E('span');
+   const tag=can?btn('',()=>{if(!awaiting){selected=id;msg='';render();}},{key:'word-'+id}):E('span');
    tag.className='town-word'+(found?' done':'')+(can&&id===selected?' choose':'');
+   if(can)tag.setAttribute('aria-pressed',String(id===selected));
    tag.append(api.icon(name),E('span',(found?'✓ ':'')+api.label(name)));words.append(tag);
   }
   rail.append(words);
@@ -222,9 +337,12 @@ export function createTownAdventure(api){
   if(focus){const found=[...dlg.querySelectorAll('[data-town-focus]')].find(el=>el.dataset.townFocus===focus&&!el.disabled);found?.focus({preventScroll:true});}
  }
  window.addEventListener('keydown',e=>{
-  if(!dlg.open||e.repeat)return;
+  if(!dlg.open||side())return;
   const d={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];
-  if(d){e.preventDefault();move(d);}
+  if(d&&nav){e.preventDefault();if(!e.repeat)startTravel(d,e.key);}
  });
+ window.addEventListener('keyup',e=>{if(nav?.held?.source===e.key){e.preventDefault();stopTravel(true,e.key);}});
+ window.addEventListener('blur',()=>stopTravel());
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopTravel();});
  return {update,disable};
 }
