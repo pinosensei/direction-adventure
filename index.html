@@ -1773,7 +1773,7 @@ $('classmatesBtn').onclick=openLobby;
 $('matesClose').onclick=()=>closeLobby({toMap:true});
 $('matesbg').addEventListener('cancel',e=>{e.preventDefault();closeLobby({toMap:true});});
 let TOWN=null;
-import('./town-adventure.mjs').then(({createTownAdventure})=>{
+import('./town-adventure.mjs?v=2').then(({createTownAdventure})=>{
  TOWN=createTownAdventure({
    state:()=>({room:CLS.room,uid:CLS.uid,assignment:EXTRA.assigned,
      ends:EXTRA.timer?.endsAt,now:Date.now()+EXTRA.offset}),

@@ -1,5 +1,15 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {encodeSignal,decodeSignal} from '../town-adventure-core.mjs';
+
+// The illustrated map has fractional intersections; these round-trip without
+// database-unsafe periods. Existing integer-coordinate markers remain valid.
+assert.equal(encodeSignal('5.78_13.13'),'5-78_13-13');
+assert.deepEqual(decodeSignal('5-78_13-13'),{x:5.78,y:13.13});
+assert.equal(encodeSignal('20_50'),'20_50');
+assert.deepEqual(decodeSignal('20_50'),{x:20,y:50});
+assert.equal(encodeSignal('5.78/13.13'),null);
+assert.equal(encodeSignal('105_50'),null);
 import vm from 'node:vm';
 import {layout,beside,confirmable,foundCount,reduceGuess,roleChoice} from '../town-adventure-core.mjs';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');

@@ -1,4 +1,4 @@
-import {GOAL,MAP_IDS,layout,choices,foundCount,confirmable,reduceGuess,roleChoice} from './town-adventure-core.mjs';
+import {GOAL,MAP_IDS,layout,choices,foundCount,confirmable,reduceGuess,roleChoice,encodeSignal,decodeSignal} from './town-adventure-core.mjs?v=2';
 const $=id=>document.getElementById(id);
 const E=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
 const coords=(el,z)=>{el.style.left=z.x+'%';el.style.top=z.y+'%';};
@@ -67,7 +67,7 @@ export function createTownAdventure(api){
    for(const [j,item] of b.entries())if(item&&(!full||j===0)&&api.validName(item[1]))entries.push({slot:'s'+i+'_'+j,name:item[1]});
   }
   const places={};for(const p of entries)places['p'+crypto.randomUUID().replace(/-/g,'').slice(0,16)]=p;
-  const signals=Object.fromEntries((v.signals||[]).slice(0,6).map(id=>[id,true]));return {shape:v.shape,places,...(Object.keys(signals).length?{signals}:{})};
+  const signals=Object.fromEntries((v.signals||[]).slice(0,6).map(encodeSignal).filter(Boolean).map(id=>[id,true]));return {shape:v.shape,places,...(Object.keys(signals).length?{signals}:{})};
  }
  function confirmTown(){
   if(!finished()||!ctx||mine)return;
@@ -169,7 +169,8 @@ export function createTownAdventure(api){
     map.append(tag);
    }
    for(const id of Object.keys((local?mine?.signals:track.signals)||{})){
-     const [x,y]=id.split('_').map(Number);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>100||y<0||y>100)continue;
+     const point=decodeSignal(id);if(!point)continue;
+     const {x,y}=point;
      const marker=E('span','','road-signal');coords(marker,{x:x+1.05,y:y-1.2});marker.setAttribute('aria-label',L('Traffic light','信号'));
      const lamp=E('span','','signal-shape');for(let i=0;i<3;i++)lamp.append(E('i'));marker.append(lamp);map.append(marker);
    }

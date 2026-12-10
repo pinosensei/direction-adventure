@@ -7,6 +7,18 @@ export const MAP_IDS=['town','river','zoo','park'];
 export const SLOT=/^s\d{1,2}_\d$/;
 export const EMPTY_TRIP={};
 
+// RTDB keys cannot contain periods. Keep whole-number keys unchanged and
+// encode the decimal separator on the illustrated map's fractional roads.
+export function encodeSignal(id){
+ const point=decodeSignal(id);
+ return point?point.x.toString().replace('.','-')+'_'+point.y.toString().replace('.','-'):null;
+}
+export function decodeSignal(id){
+ if(typeof id!=='string'||!/^\d{1,3}(?:[.-]\d{1,2})?_\d{1,3}(?:[.-]\d{1,2})?$/.test(id))return null;
+ const [x,y]=id.split('_').map(n=>Number(n.replace('-','.')));
+ return x<=100&&y<=100?{x,y}:null;
+}
+
 export function layout(map){
  const slots={};
  map.pos.forEach((p,i)=>{
