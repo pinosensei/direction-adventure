@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {encodeSignal,decodeSignal} from '../town-adventure-core.mjs';
+import {encodeSignal,decodeSignal,walkerPoint,walkerStep} from '../town-adventure-core.mjs';
 
 // The illustrated map has fractional intersections; these round-trip without
 // database-unsafe periods. Existing integer-coordinate markers remain valid.
@@ -10,6 +10,18 @@ assert.equal(encodeSignal('20_50'),'20_50');
 assert.deepEqual(decodeSignal('20_50'),{x:20,y:50});
 assert.equal(encodeSignal('5.78/13.13'),null);
 assert.equal(encodeSignal('105_50'),null);
+const spawn={id:'a',x:20,y:40},east={id:'b',x:30,y:40},north={id:'c',x:30,y:30};
+const first=walkerStep(null,'round:park',spawn,0);
+assert.equal(first.duration,0);
+const right=walkerStep(first,'round:park',east,100);
+assert.equal(right.direction,'right');
+assert.deepEqual(walkerPoint(right,100+right.duration/2),{x:25,y:40});
+assert.equal(walkerStep(right,'round:park',east,200),right);
+const turn=walkerStep(right,'round:park',north,100+right.duration/2);
+assert.equal(turn.direction,'up');
+assert.deepEqual(walkerPoint(turn,turn.started),{x:25,y:40});
+assert.deepEqual(walkerPoint(turn,turn.started+turn.duration),{x:30,y:30});
+assert.equal(walkerStep(turn,'swapped:town',spawn,700).duration,0);
 import vm from 'node:vm';
 import {layout,beside,confirmable,foundCount,reduceGuess,roleChoice} from '../town-adventure-core.mjs';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');

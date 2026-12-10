@@ -7,6 +7,20 @@ export const MAP_IDS=['town','river','zoo','park'];
 export const SLOT=/^s\d{1,2}_\d$/;
 export const EMPTY_TRIP={};
 
+export function walkerPoint(walk,now){
+ const fraction=walk.duration?clamp((now-walk.started)/walk.duration,0,1):1;
+ return {x:walk.from.x+(walk.to.x-walk.from.x)*fraction,y:walk.from.y+(walk.to.y-walk.from.y)*fraction};
+}
+export function walkerStep(previous,scene,node,now){
+ if(!previous||previous.scene!==scene)return {scene,node:node.id,from:node,to:node,direction:'up',started:now,duration:0};
+ if(previous.node===node.id)return previous;
+ const dx=node.x-previous.to.x,dy=node.y-previous.to.y;
+ const direction=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');
+ const from=walkerPoint(previous,now);
+ return {scene,node:node.id,from,to:node,direction,started:now,
+   duration:clamp(220+55*Math.hypot(node.x-from.x,node.y-from.y),320,920)};
+}
+
 // RTDB keys cannot contain periods. Keep whole-number keys unchanged and
 // encode the decimal separator on the illustrated map's fractional roads.
 export function encodeSignal(id){

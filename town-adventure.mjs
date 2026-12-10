@@ -1,11 +1,11 @@
-import {GOAL,MAP_IDS,layout,choices,foundCount,confirmable,reduceGuess,roleChoice,encodeSignal,decodeSignal} from './town-adventure-core.mjs?v=2';
+import {GOAL,MAP_IDS,layout,choices,foundCount,confirmable,reduceGuess,roleChoice,encodeSignal,decodeSignal,walkerPoint,walkerStep} from './town-adventure-core.mjs?v=3';
 const $=id=>document.getElementById(id);
 const E=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
 const coords=(el,z)=>{el.style.left=z.x+'%';el.style.top=z.y+'%';};
 const namesOnly=v=>Object.entries(v||{}).filter(([,x])=>x&&typeof x.slot==='string'&&typeof x.name==='string');
 export function createTownAdventure(api){
  const dlg=$('townPlay'),opener=$('townOpen'), status=$('townNotice');
- let ctx=null,un=[],mine=null,t={},peerT={},trip={},peerTrip={},role=null,enabled=false,auto=false,pending=false,handling=false,selected=null,msg='',closed=false,paintKey='',poseWait=false;
+ let ctx=null,un=[],mine=null,t={},peerT={},trip={},peerTrip={},role=null,enabled=false,auto=false,pending=false,handling=false,selected=null,msg='',closed=false,paintKey='',poseWait=false,walk=null;
  const L=(en,ja)=>api.lang()==='ja'?ja:en;
  const views=Object.fromEntries(MAP_IDS.map(id=>[id,layout(api.map(id))]));
  const here=()=>api.state();
@@ -15,7 +15,7 @@ export function createTownAdventure(api){
  const current=()=>side()?t:peerT;
  function disable(){
   un.forEach(fn=>fn());un=[];ctx=null;mine=null;t={};peerT={};trip={};peerTrip={};role=null;enabled=false;auto=false;closed=false;msg='';selected=null;pending=false;handling=false;poseWait=false;paintKey='';
-  opener.hidden=true;if(dlg.open)dlg.close();
+  walk=null;opener.hidden=true;if(dlg.open)dlg.close();
  }
  function watch(path,fn){const c=ctx;un.push(api.listen(db(path),v=>{if(c===ctx){fn(v);refresh();}},()=>{}));}
  function update(){
@@ -46,7 +46,7 @@ export function createTownAdventure(api){
   if(!dlg.open){auto=false;return;}
   paintKey='';render();
  }
- function close(){closed=true;if(dlg.open)dlg.close();opener.focus({preventScroll:true});}
+ function close(){closed=true;walk=null;if(dlg.open)dlg.close();opener.focus({preventScroll:true});}
  opener.onclick=open;
  $('townClose').onclick=close;
  dlg.addEventListener('cancel',e=>{e.preventDefault();close();});
@@ -118,6 +118,21 @@ export function createTownAdventure(api){
   }).catch(e=>{if(ctx===c)fail(e);}).finally(()=>{if(ctx===c){handling=false;render();}});
  }
  const phrase=n=>/^([aeiou])/i.test(n)?'an':'a';
+ function drawWalker(map,board,trip,shape){
+  const now=performance.now(),scene=role.seq+':'+shape;
+  walk=walkerStep(walk,scene,board.nodes[trip.node]||board.nodes[board.start],now);
+  const dir=walk.direction;
+  const avatar=E('span','','character town-walker '+(dir==='left'||dir==='right'?'h':'v'));
+  avatar.setAttribute('role','img');avatar.setAttribute('aria-label',L('Tourist','観光客'));
+  avatar.append(api.walker(dir));coords(avatar,walk.to);map.append(avatar);
+  const remaining=walk.started+walk.duration-now;
+  if(remaining>0&&avatar.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){
+   const from=walkerPoint(walk,now);
+   const frames=[from,walk.to].map(p=>({left:p.x+'%',top:p.y+'%'}));
+   avatar.classList.add('walking');
+   avatar.animate(frames,{duration:remaining,easing:'linear'}).onfinish=()=>avatar.classList.remove('walking');
+  }
+ }
  function render(){
   if(!ctx||!dlg.open)return;
   const c=ctx,local=side(),track=current(),partner=api.name(c.peer);
@@ -174,9 +189,7 @@ export function createTownAdventure(api){
      const marker=E('span','','road-signal');coords(marker,{x:x+1.05,y:y-1.2});marker.setAttribute('aria-label',L('Traffic light','信号'));
      const lamp=E('span','','signal-shape');for(let i=0;i<3;i++)lamp.append(E('i'));marker.append(lamp);map.append(marker);
    }
-   if(!talk){
-    const avatar=E('span','🧍','town-walker');avatar.setAttribute('aria-label',L('Tourist','観光客'));coords(avatar,b.nodes[traveler.node]||b.nodes[b.start]);map.append(avatar);
-   }
+   if(!talk)drawWalker(map,b,traveler,track.shape);
    canvas.append(map);
   }else canvas.append(E('p',L('Your partner will tell you the places they have. Their locations stay hidden.','ペアが町の場所を紹介します。場所の位置はまだ見えません。'),'town-hint'));
   if(local&&talk){
