@@ -67,11 +67,21 @@ export function layout(map){
  const candidates={};
  for(const [id,p] of Object.entries(slots)){
   const hits=segs.map(s=>project(p,s)).sort((a,b)=>a.d-b.d);
-  // Perpendicular access from any immediately neighbouring road. An approach
-  // past the next junction is never treated as being beside the requested plot.
-  candidates[id]=hits.slice(0,4).map(({s,q,d})=>{
+  const adjacent=new Map();
+  for(const {s} of hits){
+   const offset=s.line-(s.v?p.x:p.y);
+   const acrossHalf=(s.v?p.w:p.h)/2;
+   const along=s.v?p.y:p.x, half=(s.v?p.h:p.w)/2;
+   // Find the first frontage road on each side, rather than just the
+   // closest road overall. Its span has to actually face the building.
+   const side=(s.v?'x':'y')+(offset<0?'-':'+');
+   const gap=Math.abs(offset)-acrossHalf;
+   if(!adjacent.has(side)&&gap>=-.05&&gap<=(s.v?9:10)&&s.max>=along-half&&s.min<=along+half)
+    adjacent.set(side,s);
+  }
+  candidates[id]=hits.filter(({s},i)=>i<4||[...adjacent.values()].includes(s)).map(({s,q,d},i)=>{
    s.cuts.push(s.v?q.y:q.x);
-   return {node:key(q.x,q.y),d};
+   return {s,q,node:key(q.x,q.y),d,legacy:i<4,frontage:[...adjacent.values()].includes(s)};
   });
  }
  for(const s of segs){
@@ -83,25 +93,32 @@ export function layout(map){
  }
  const start=key(spawn.q.x,spawn.q.y), queue=[start], reachable=new Set(queue);
  for(let i=0;i<queue.length;i++)for(const u of Object.values(nodes[queue[i]]?.ways||{}))if(!reachable.has(u)){queue.push(u);reachable.add(u);}
- const access={};
+ const access={},approaches={};
  for(const [id,opts] of Object.entries(candidates)){
   const good=opts.filter(o=>reachable.has(o.node));
-  const d=good[0]?.d;
-  if(d!==undefined)access[id]=good.filter(o=>o.d<=d+2.1).map(o=>o.node);
+  const d=good.find(o=>o.legacy)?.d;
+  const usable=good.filter(o=>o.frontage||o.legacy&&d!==undefined&&o.d<=d+2.1);
+  if(!usable.length)continue;
+  access[id]=[...new Set(usable.map(o=>o.node))];
+  approaches[id]=usable.map(({s,q})=>{
+   const p=slots[id],tol=s.v?clamp(p.h/2+2,5,9):clamp(p.w/2+1.6,4,7);
+   const along=s.v?q.y:q.x;
+   return {v:s.v,line:s.line,min:Math.max(s.min,along-tol),max:Math.min(s.max,along+tol)};
+  });
  }
  const edges=[];
  for(const id of reachable){
   const n=nodes[id];
   for(const d of ['right','down'])if(n.ways[d]&&reachable.has(n.ways[d]))edges.push([n,nodes[n.ways[d]]]);
  }
- return {slots,nodes,start,access,reachable,edges};
+ return {slots,nodes,start,access,approaches,reachable,edges};
 }
 export function beside(board,id,node){
  const n=decodeTrip(board,node);
  if(!n)return false;
- return (board.access[id]||[]).some(at=>{
-  const a=board.nodes[at];
-  return (close(n.x,a.x)&&Math.abs(n.y-a.y)<=2)||(close(n.y,a.y)&&Math.abs(n.x-a.x)<=1.5);
+ return (board.approaches[id]||[]).some(({v,line,min,max})=>{
+  const along=v?n.y:n.x;
+  return close(v?n.x:n.y,line)&&along>=min-.011&&along<=max+.011;
  });
 }
 export function confirmable(town,board){

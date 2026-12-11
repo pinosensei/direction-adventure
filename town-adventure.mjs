@@ -1,4 +1,4 @@
-import {GOAL,MAP_IDS,layout,choices,foundCount,confirmable,reduceGuess,roleChoice,encodeSignal,decodeSignal,encodeTrip,decodeTrip,walkerPoint} from './town-adventure-core.mjs?v=4';
+import {GOAL,MAP_IDS,layout,choices,foundCount,confirmable,reduceGuess,roleChoice,encodeSignal,decodeSignal,encodeTrip,decodeTrip,walkerPoint} from './town-adventure-core.mjs?v=5';
 const $=id=>document.getElementById(id);
 const E=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
 const coords=(el,z)=>{el.style.left=z.x+'%';el.style.top=z.y+'%';};
@@ -243,7 +243,7 @@ export function createTownAdventure(api){
   const focus=dlg.contains(document.activeElement)?document.activeElement?.dataset.townFocus:null;
   const top=$('townActions'),shell=$('townBody');top.replaceChildren();shell.replaceChildren();
   const last=peerT.last?.key===peerTrip.guess?.key&&peerT.last?.code;
-  const feedback=last?{near:L('Move closer and try again.','もっと近くからためしてね。'),wrong:L('Not there. Ask your partner again!','そこではありません。もう一度ペアに聞いてね。'),found:L('You found it!','見つけたよ！')}[last]:'';
+  const feedback=last?{near:L('Stop on the road next to that place, then tap it.','その場所のすぐとなりの道で止まって、タップしてね。'),wrong:L('Not there. Ask your partner again!','そこではありません。もう一度ペアに聞いてね。'),found:L('You found it!','見つけたよ！')}[last]:'';
   const won=!!track.full;
   status.textContent=msg||(navigating&&won?L('🎉 Four places found!','🎉 ４つ見つけたよ！'):navigating&&!local?feedback||'':'');
   $('townTitle').textContent=role?L(local?'Local':'Tourist',local?'町の人':'観光客'):L('Pair adventure','ペアで宝さがし');
